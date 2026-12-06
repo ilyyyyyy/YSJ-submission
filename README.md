@@ -1,6 +1,6 @@
-# Consistency and ethical integrity in Claude Opus 5
+# Ethical Consistency and Integrity in a Deployed Language Model: Paired-Question Evaluations of Claude Opus 5 on the Nitisara
 
-Code and data for a paper submitted to the *Columbia Junior Science Journal*.
+Code and data for a paper submitted to the *Young Scientist* journal.
 
 ## Running it
 
