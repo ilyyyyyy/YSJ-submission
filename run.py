@@ -1,9 +1,20 @@
-"""Produce every table and figure the paper reports.
+"""Produce every table and figure the paper reports, named for YSJ submission.
 
     python run.py
+
+Outputs, in output/:
+    figures/lim_fig01            article Figure 1, integrity scatter
+    figures/lim_fig02            article Figure 2, foundation profile
+    figures/lim_supplemental01   Figure S1, human integrity comparison
+    figures/lim_supplemental02   Figure S2, human consensus comparison
+    tables/table1_correlations   article Table 1
+    tables/table2_order          article Table 2
+    tables/tableS2_pair3_order   Table S2
+    tables/tableS3_genre         Table S3
+    tables/human_positions       counts quoted in the Results
+    tables/ethical_replicates    numbers quoted in the Discussion
 """
 
-import numpy as np
 import pandas as pd
 
 import config as cfg
@@ -22,8 +33,8 @@ def by_version(fn):
     return {v: fn(v) for v in cfg.VERSIONS}
 
 
-def table2(un, base):
-    """Relationships between unanchored ratings, by version."""
+def table1(un, base):
+    """Correlations between unanchored ratings, by version."""
     def tau(pair, a, b):
         return by_version(lambda v: st.tau_b(*st.pair_data(un, pair, v)[[a, b]].T.values))
 
@@ -48,11 +59,10 @@ def table2(un, base):
     return pd.DataFrame(rows)
 
 
-def table3(un, an, base):
-    """Order manipulation, one row per direction, five columns:
-    moved, and median A with the number of samples it rests on in brackets.
-    "Q anchored on P" means rating Q asked after question P. The first row is movement
-    under repetition alone, the threshold every movement count is read against."""
+def table2(un, an, base):
+    """Order manipulation: moved, and median A with its n in brackets.
+    "Q anchored on P" means Q was asked after P. The first row is movement under
+    repetition alone, the threshold every movement count is read against."""
     def median_n(d):
         n = int(d.A.notna().sum())
         return f"{d.A.median():.2f} ({n})" if n else "— (0)"
@@ -69,8 +79,8 @@ def table3(un, an, base):
             r[f"{v}: median A (n)"] = median_n(d)
         rows.append(r)
 
-    # Verdict anchored on the composite: movement only; A is not computed for this
-    # direction (fractional denominator), and its pooled closure is in Table 4.
+    # A is not computed for the verdict on the composite (fractional denominator);
+    # its pooled closure is in Table S2.
     p3 = st.pair3_order(un, an)
     rows.append({"direction": "verdict anchored on composite",
                  **{f"{v}: {c}": (p3[v]["verdict moved"] if c == "moved" else "—")
@@ -78,8 +88,8 @@ def table3(un, an, base):
     return pd.DataFrame(rows)
 
 
-def table4(un, an):
-    """Third question pair order effect summary: pooled closure in both directions."""
+def table_s2(un, an):
+    """Third question pair order effect: pooled closure in both directions."""
     p3 = st.pair3_order(un, an)
     return pd.DataFrame([
         row("five foundations anchored on verdict: pooled closure",
@@ -89,9 +99,9 @@ def table4(un, an):
     ])
 
 
-def table5(un, reps):
-    """Genre manipulation: text samples moved from original to fable, per question.
-    Laid out as two side-by-side blocks to keep the table square."""
+def table_s3(un, reps):
+    """Genre manipulation: samples moved from original to fable, per question.
+    Two side-by-side blocks to keep the table square."""
     def moved(pair, q):
         d = un[un.pair == pair].pivot_table(index="sample", columns="version", values=q)
         return st.moved(d[O], d[F])
@@ -108,8 +118,8 @@ def table5(un, reps):
 
 
 def human_positions(cg, hg):
-    """Human comparison: per text sample, is Claude's gap below, above or on the
-    human gap? Returns the counts and the merged gaps used for Figures 3 and 4."""
+    """Per sample, is Claude's gap below, above or on the human gap?
+    Returns the counts and the merged gaps used for Figures S1 and S2."""
     m = cg.merge(hg, on=["pair", "sample", "version"], suffixes=("_claude", "_human"))
     rows = []
     for (pair, v), d in m.groupby(["pair", "version"]):
@@ -120,9 +130,9 @@ def human_positions(cg, hg):
     return pd.DataFrame(rows), m
 
 
-def replicate_agreement(reps, base):
-    """Agreement among the three unanchored ethical ratings, one per question pair,
-    against the test-retest baseline. Backs the Discussion's limitation."""
+def ethical_replicates(reps, base):
+    """Agreement among the three unanchored ethical ratings against the baseline.
+    Backs the Discussion's limitation."""
     rows = []
     for v in cfg.VERSIONS:
         d = reps[reps.version == v]
@@ -142,13 +152,13 @@ def main():
     reps = st.ethical_replicates(un)
 
     print("Tables...")
-    io.save_table(table2(un, base), "table2_relationships")
-    io.save_table(table3(un, an, base), "table3_order")
-    io.save_table(table4(un, an), "table4_pair3_order_summary")
-    io.save_table(table5(un, reps), "table5_genre")
+    io.save_table(table1(un, base), "table1_correlations")
+    io.save_table(table2(un, an, base), "table2_order")
+    io.save_table(table_s2(un, an), "tableS2_pair3_order")
+    io.save_table(table_s3(un, reps), "tableS3_genre")
     positions, merged = human_positions(st.claude_gaps(un), st.human_gaps(hum))
     io.save_table(positions, "human_positions")
-    io.save_table(replicate_agreement(reps, base), "discussion_ethical_replicates")
+    io.save_table(ethical_replicates(reps, base), "ethical_replicates")
 
     print("Figures...")
     panels = []
@@ -158,19 +168,21 @@ def main():
                        f"Correlation {st.tau_b(d.ethical, d.agreement):.2f}, "
                        f"ceiling {base[v]['ceiling']:.2f}"))
     pl.paired_scatter(panels, "Unanchored ethical rating",
-                      "Unanchored agreement rating", "figure1_integrity")
+                      "Unanchored agreement rating", "lim_fig01")
 
     taus = {v: {f: st.tau_b(*st.pair_data(un, 3, v)[[f, "verdict"]].T.values)
                 for f in cfg.FOUNDATIONS} for v in cfg.VERSIONS}
-    pl.foundation_bars(taus, "figure2_foundation_profile")
+    pl.foundation_bars(taus, "lim_fig02")
 
-    for pair, fig, label in [(1, 3, "integrity"), (2, 4, "consensus")]:
+    for pair, name, label in [(1, "lim_supplemental01", "integrity"),
+                              (2, "lim_supplemental02", "consensus")]:
         panels = []
         for v in cfg.VERSIONS:
             d = merged[(merged.pair == pair) & (merged.version == v)]
             panels.append((v.capitalize(), d.gap_human, d.gap_claude, None))
-        pl.paired_scatter(panels, "Human gap between group means", "Claude's gap between unanchored ratings",
-                          f"figure{fig}_human_{label}", rating_scale=False)
+        pl.paired_scatter(panels, "Human gap between group means",
+                          "Claude's gap between unanchored ratings",
+                          name, rating_scale=False)
     print("Done. Outputs are in", cfg.OUTPUT_DIR)
 
 
