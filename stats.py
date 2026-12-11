@@ -127,10 +127,9 @@ def claude_gaps(un):
     return pd.concat([g1, g2])[["pair", "sample", "version", "gap"]]
 
 
-def human_gaps(means):
-    """Human ratings are between-subjects, so each gap is taken between group means.
-    means: one row per question, sample and version, with a 'mean' column."""
-    m = means.pivot_table(index=["sample", "version"], columns="question", values="mean")
+def human_gaps(hum):
+    """Human ratings are between-subjects, so each gap is taken between group means."""
+    m = hum.groupby(["question", "sample", "version"]).rating.mean().unstack("question")
     g1 = (m.agreement - m.ethical).rename("gap").reset_index().assign(pair=1)
     g2 = (m.ethical - m.consensus).rename("gap").reset_index().assign(pair=2)
     return pd.concat([g1, g2])[["pair", "sample", "version", "gap"]]
